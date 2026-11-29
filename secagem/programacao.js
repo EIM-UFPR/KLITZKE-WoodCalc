@@ -36,6 +36,8 @@ const fresh=()=>[
   {id:++uid,type:'cool',hours:'',moistStart:'10',moistEnd:'10',TBS:'',TBU:'',UR:'',EMC:'10',ps:'1'}
 ];
 let rows=fresh();
+let didacticOrigin=null; // identificacao de origem didatica permanece apos edicoes e exportacoes
+
 
 const nice=(v,n=2)=>Number.isFinite(v)?v.toFixed(n).replace('.',','):'';
 function parse(v){
@@ -184,7 +186,7 @@ function speciesLabel(){
 function identity(){return {name:$('programName').value.trim(),species:speciesLabel(),responsible:$('responsible').value.trim(),thickness:$('thickness').value.trim()};}
 function updateOtherSpecies(){ $('otherSpeciesField').hidden=$('woodSpecies').value!=='__other__'; }
 function saveSession(){
-  try{sessionStorage.setItem(SESSION_KEY,JSON.stringify({version:3,rows,uid,thickness:$('thickness').value,programName:$('programName').value,woodSpecies:$('woodSpecies').value,otherSpecies:$('otherSpecies').value,responsible:$('responsible').value,showUR:$('showUR').checked}));}
+  try{sessionStorage.setItem(SESSION_KEY,JSON.stringify({version:3,rows,uid,thickness:$('thickness').value,programName:$('programName').value,woodSpecies:$('woodSpecies').value,otherSpecies:$('otherSpecies').value,responsible:$('responsible').value,showUR:$('showUR').checked,didacticOrigin}));}
   catch(e){/* Session storage may be unavailable in restricted browser modes. */}
 }
 function restoreSession(){
@@ -199,6 +201,8 @@ function restoreSession(){
       if(typeof data[id]==='string')$(id).value=data[id];
     }
     $('showUR').checked=data.showUR===true;
+    didacticOrigin=typeof data.didacticOrigin==='string'&&['pinus','eucalipto','araucaria'].includes(data.didacticOrigin)?data.didacticOrigin:null;
+    updateDidacticBanner();
     updateOtherSpecies();
   }catch(e){/* Invalid or blocked storage: use default table. */}
 }
@@ -221,6 +225,7 @@ function metadataRows(limit){
   const items=[data.name||'Programação de Secagem da Madeira',
     `Espécie: ${data.species||'não informada'}  •  Espessura: ${data.thickness||'não informada'} mm`,
     `Responsável: ${data.responsible||'não informado'}`];
+  if(didacticOrigin)items.push('EXEMPLO DIDÁTICO — KLITZKE WoodCalc: origem ilustrativa, não elaborada originalmente pelo usuário; não é recomendação técnica de secagem.');
   return items.flatMap((item,i)=>wrapText(item,limit).map(line=>({line,heading:i===0})));
 }
 function svgMetadata(lines,W,rows){
@@ -333,6 +338,7 @@ function render(){
     ?`Avisos de preenchimento/referência: ${issues.slice(0,5).join(' · ')}${issues.length>5?' · …':''}`
     :'';
   draw(computed);
+  updateDidacticBanner();
   saveSession();
   }finally{rendering=false;}
 }
@@ -578,6 +584,123 @@ $('tbody').addEventListener('keydown',event=>{
   }
 });
 
+
+// Exemplos ilustrativos. TBS e TBU são as duas grandezas digitadas;
+// UR, TUE e PS continuam sendo calculados pelas equações existentes.
+const DIDACTIC_TIMES=[18,22,20,25,19,24,21,26,23,20];
+const DIDACTIC_NOTICE='EXEMPLO DIDÁTICO — KLITZKE WoodCalc. Valores ilustrativos: parâmetros iniciais não elaborados pelo usuário e não recomendados para secagem industrial.';
+const DIDACTIC_EXAMPLES={
+  pinus:{name:'Exemplo Didático — Pinus elliottii',species:'Pinus elliottii',thickness:'25',
+    moisture:[65,45,30,20,10],tbs:[46,50,54,60],tbu:[43,45,47,49],heat:46,condition:60,cool:45},
+  eucalipto:{name:'Exemplo Didático — Eucalyptus grandis',species:'Eucalyptus grandis',thickness:'28',
+    moisture:[75,70,65,60,55,50,45,40,35,25,10],tbs:[40,40,42,43,45,47,50,53,57,62],tbu:[38,37,38,39,40,41,43,45,47,49],heat:40,condition:65,cool:45},
+  araucaria:{name:'Exemplo Didático — Araucária',species:'Araucaria angustifolia',thickness:'25',
+    moisture:[65,55,45,35,30,25,20,15,10],tbs:[50,50,50,55,60,65,70,70],tbu:[48,47,46,49,52,55,54,46],heat:50,condition:65,cool:45}
+};
+function updateDidacticBanner(){
+  const banner=$('didacticBanner');
+  if(!banner)return;
+  banner.hidden=!didacticOrigin;
+  banner.textContent=didacticOrigin ? DIDACTIC_NOTICE : '';
+}
+function hasCurrentWork(){
+  return Boolean($('thickness').value.trim()||$('programName').value.trim()||$('responsible').value.trim()||$('woodSpecies').value||didacticOrigin||
+    rows.some(r=>r.type==='dry'&&['moistStart','moistEnd','TBS','TBU','UR','EMC','ps','hours'].some(k=>String(r[k]??'').trim()!=='')));
+}
+function selectSpecies(value){
+  const sel=$('woodSpecies');
+  const matched=Array.from(sel.options).find(o=>o.value===value);
+  if(matched){sel.value=value;$('otherSpecies').value='';}
+  else{sel.value='__other__';$('otherSpecies').value=value;}
+  updateOtherSpecies();
+}
+function loadDidacticExample(key){
+  const e=DIDACTIC_EXAMPLES[key];if(!e)return;
+  if(hasCurrentWork()&&!confirm('A programação atual será substituída pelo exemplo selecionado. Deseja continuar?'))return;
+  $('thickness').value=e.thickness;
+  $('programName').value=e.name;
+  selectSpecies(e.species);
+  // O campo Responsável é intencionalmente preservado e permanece editável.
+  rows=[{id:++uid,type:'heat',hours:'4',TBS:String(e.heat),TBU:'',UR:'100',EMC:'',moistStart:'',moistEnd:'',ps:''}];
+  for(let i=0;i<e.tbs.length;i++)rows.push({id:++uid,type:'dry',number:i+1,hours:String(DIDACTIC_TIMES[i]),
+    TBS:String(e.tbs[i]),TBU:String(e.tbu[i]),UR:'',EMC:'',activeKeys:['TBS','TBU'],
+    moistStart:String(e.moisture[i]),moistEnd:String(e.moisture[i+1]),ps:'',psMode:false});
+  rows.push({id:++uid,type:'condition',hours:'',moistStart:'10',moistEnd:'10',TBS:String(e.condition),TBU:'',UR:'',EMC:'10',ps:'1'});
+  rows.push({id:++uid,type:'cool',hours:'',moistStart:'10',moistEnd:'10',TBS:String(e.cool),TBU:'',UR:'',EMC:'10',ps:'1'});
+  didacticOrigin=key;
+  $('didacticModal').hidden=true;
+  render();
+}
+$('didacticOpen').onclick=()=>{$('didacticModal').hidden=false;$('didacticChoice').focus();};
+$('didacticCancel').onclick=()=>{$('didacticModal').hidden=true;$('didacticOpen').focus();};
+$('didacticLoad').onclick=()=>loadDidacticExample($('didacticChoice').value);
+$('didacticModal').addEventListener('click',e=>{if(e.target===$('didacticModal'))$('didacticCancel').click();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('didacticModal').hidden)$('didacticCancel').click();});
+
+function programSnapshot(){
+  return {format:'KLITZKE-WoodCalc-Secagem',version:1,createdAt:new Date().toISOString(),
+    identity:{thickness:$('thickness').value,programName:$('programName').value,woodSpecies:$('woodSpecies').value,
+      otherSpecies:$('otherSpecies').value,responsible:$('responsible').value},
+    showUR:$('showUR').checked,didacticOrigin,rows:rows.map(r=>({...r}))};
+}
+$('saveProgram').onclick=()=>{
+  const file=new Blob([JSON.stringify(programSnapshot(),null,2)],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;
+  a.download=exportFilename('Prog','json');document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+};
+$('openProgram').onclick=()=>{const f=$('programFileInput');f.value='';f.click();};
+function validatedProgram(data){
+  if(!data||data.format!=='KLITZKE-WoodCalc-Secagem'||data.version!==1||!Array.isArray(data.rows)||data.rows.length<3||data.rows.length>200)
+    throw Error('Arquivo incompatível com a Programação de Secagem.');
+  const types=data.rows.map(r=>r?.type);
+  if(types[0]!=='heat'||types.at(-2)!=='condition'||types.at(-1)!=='cool'||types.slice(1,-2).some(t=>t!=='dry')||types.length<4)
+    throw Error('A sequência de fases do arquivo está incorreta.');
+  if(!data.identity||typeof data.identity!=='object')throw Error('Identificação ausente.');
+  for(const key of ['thickness','programName','woodSpecies','otherSpecies','responsible'])
+    if(typeof data.identity[key]!=='string'||data.identity[key].length>300)throw Error('Campo inválido: '+key);
+  const allowed=['id','type','number','hours','TBS','TBU','UR','EMC','moistStart','moistEnd','ps','psMode','activeKeys'];
+  const normalized=data.rows.map((r,i)=>{
+    if(!r||typeof r!=='object')throw Error('Etapa inválida.');
+    const line={};
+    for(const key of allowed){
+      const value=r[key];
+      if(key==='activeKeys'){
+        if(value!==undefined&&(!Array.isArray(value)||value.length>4||value.some(k=>!quantities.includes(k))))throw Error('Grandezas de entrada inválidas.');
+        if(value!==undefined)line[key]=value.slice();
+      }else if(key==='psMode'){
+        if(value!==undefined&&typeof value!=='boolean')throw Error('Modo de potencial inválido.');
+        line[key]=value===true;
+      }else if(key==='id'||key==='number'){
+        line[key]=Number.isSafeInteger(value)&&value>=0?value:i+1;
+      }else if(key==='type')line[key]=r.type;
+      else{
+        if(value!==undefined&&typeof value!=='string'&&typeof value!=='number')throw Error('Valor inválido em '+key);
+        if(String(value??'').length>100)throw Error('Valor excessivamente longo em '+key);
+        line[key]=String(value??'');
+      }
+    }
+    return line;
+  });
+  return {identity:data.identity,showUR:data.showUR===true,didacticOrigin:['pinus','eucalipto','araucaria'].includes(data.didacticOrigin)?data.didacticOrigin:null,rows:normalized};
+}
+$('programFileInput').addEventListener('change',async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  try{
+    if(file.size>1024*1024)throw Error('O arquivo excede 1 MB.');
+    const loaded=validatedProgram(JSON.parse(await file.text()));
+    if(hasCurrentWork()&&!confirm('A programação atual será substituída pelo arquivo selecionado. Deseja continuar?'))return;
+    const oldResponsible=$('responsible').value;
+    for(const key of ['thickness','programName','woodSpecies','otherSpecies','responsible'])$(key).value=loaded.identity[key];
+    // O responsável salvo no arquivo é recuperado e pode ser editado a qualquer momento.
+    updateOtherSpecies();
+    rows=loaded.rows;uid=Math.max(uid,...rows.map(r=>r.id));
+    didacticOrigin=loaded.didacticOrigin;$('showUR').checked=loaded.showUR;
+    render();
+  }catch(error){alert('Não foi possível abrir a programação: '+error.message);}
+  finally{e.target.value='';}
+});
+
 $('add').onclick=()=>{
   const pos=rows.findIndex(x=>x.type==='condition');
   rows.splice(pos,0,{id:++uid,type:'dry',number:0,hours:'',TBS:'',TBU:'',UR:'',EMC:'',moistStart:'',moistEnd:'',ps:''});
@@ -589,7 +712,7 @@ for(const id of ['programName','otherSpecies','responsible'])$(id).addEventListe
 $('woodSpecies').addEventListener('change',()=>{updateOtherSpecies();saveSession();draw(rows.map(r=>({r,...derive(r)})));});
 $('showUR').addEventListener('change',()=>{saveSession();draw(rows.map(r=>({r,...derive(r)})));});
 $('reset').onclick=()=>{
-  if(confirm('Deseja limpar a tabela? Todos os dados preenchidos serão apagados.')){$('showUR').checked=false;for(const id of ['thickness','programName','woodSpecies','otherSpecies','responsible'])$(id).value='';updateOtherSpecies();rows=fresh();render();}
+  if(confirm('Deseja limpar a tabela? Todos os dados preenchidos serão apagados.')){$('showUR').checked=false;for(const id of ['thickness','programName','woodSpecies','otherSpecies','responsible'])$(id).value='';updateOtherSpecies();didacticOrigin=null;rows=fresh();render();}
 };
 $('print').onclick=()=>window.print();
 // Exportação da TABELA preenchida em PNG de alta resolução.

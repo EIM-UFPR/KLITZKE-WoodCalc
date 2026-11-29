@@ -123,3 +123,20 @@ header.integrated-header{display:flex;align-items:center;justify-content:center;
 .credits-course{border-top:1px solid #e7dcd2;margin-top:18px;padding-top:14px;display:flex;flex-direction:column;gap:4px;color:#4e3124;font-size:13px}
 .credits-course span{color:#746354}
 @media(max-width:750px){.credits-grid{grid-template-columns:1fr;gap:14px}}
+
+/* Programações didáticas e arquivos JSON — ajustes autorizados */
+.program-file-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;max-width:66%}
+.program-file-actions button{white-space:nowrap;min-height:38px;padding:8px 12px}
+.identity-actions .didactic-trigger{background:#f1e7dc;border-color:#b99b83;color:#553621}
+.didactic-banner{margin:4px 0 14px;padding:10px 12px;border:1px solid #d8baa0;border-radius:7px;background:#fff7ee;color:#69472e;font-size:12px;line-height:1.5}
+.didactic-banner[hidden],.didactic-overlay[hidden]{display:none!important}
+.didactic-overlay{position:fixed;inset:0;z-index:9999;background:rgba(38,27,19,.54);display:flex;align-items:center;justify-content:center;padding:16px}
+.didactic-dialog{background:white;border-radius:12px;border:1px solid #d9c8b8;box-shadow:0 18px 48px rgba(0,0,0,.25);padding:24px;width:min(100%,510px);color:#49382b}
+.didactic-dialog h3{margin:0 0 10px;font-size:20px}
+.didactic-dialog p{font-size:13px;line-height:1.55;color:#705f52}
+.didactic-dialog label{display:block;font-weight:700;font-size:13px;margin:16px 0 6px}
+.didactic-dialog select{width:100%;padding:10px 12px;border:1px solid #c9b29e;border-radius:6px;background:white;color:#49382b}
+.didactic-dialog-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+@media(max-width:1050px){.program-file-actions{max-width:none;justify-content:flex-start}.topline{flex-wrap:wrap}}
+@media(max-width:760px){.program-file-actions{width:100%}.identity-actions{flex-wrap:wrap}}
+@media print{.program-file-actions,.didactic-overlay{display:none!important}}
